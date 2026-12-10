@@ -155,7 +155,7 @@ async function loadShawKeys() {
     addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
     removeEventListener() {},
     querySelector: () => null,
-    querySelectorAll: (selector) => (selector === '.key[data-key]' ? keys : []),
+    querySelectorAll: (selector) => (selector === '#shawKeys .keyboard-body .key[data-key]' ? keys : []),
     getElementsByTagName: () => [],
     getElementById: (id) => byId[id] || null,
     contains: (el) => !!el && el.attached !== false,

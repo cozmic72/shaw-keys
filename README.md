@@ -338,6 +338,7 @@ node tools/unbound_quote_test.mjs
 node tools/destination_routing_test.mjs
 node tools/settings_migration_test.mjs
 node tools/ligature_suppressor_test.mjs
+node tools/live_keyboard_scope_test.mjs
 ```
 
 The wider suites that cover this code (`layout_editor_test.mjs` and its

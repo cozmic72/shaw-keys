@@ -1089,11 +1089,15 @@ function renderKeyLegends(key, mainLegend, shiftLegend) {
     key.innerHTML = `<span class="key-main">${mainLegend}</span><span class="key-shift">${shiftLegend}</span>`;
 }
 
+// The live keyboard's body. The settings preview and the layout editor mount
+// clones of it, so an unscoped `.keyboard-body` or `.key` query can match those.
+const LIVE_KEYBOARD_BODY = '#shawKeys .keyboard-body';
+
 // Update keyboard labels with Shavian characters based on current layout
 // Parameters passed from main script to avoid timing issues
 function updateKeyboardLabels(keyboardMap, layoutName, layout) {
     // Update keyboard body class for layout-specific styling
-    const keyboardBody = document.querySelector('.keyboard-body');
+    const keyboardBody = document.querySelector(LIVE_KEYBOARD_BODY);
     if (keyboardBody) {
         // Remove all existing layout classes
         keyboardBody.className = keyboardBody.className.replace(/layout-\S+/g, '').trim();
@@ -1120,7 +1124,7 @@ function updateKeyboardLabels(keyboardMap, layoutName, layout) {
     }
 
     // Update key labels
-    const keys = document.querySelectorAll('.key[data-key]');
+    const keys = document.querySelectorAll(`${LIVE_KEYBOARD_BODY} .key[data-key]`);
     keys.forEach(key => {
         let keyValue = key.getAttribute('data-key');
 
@@ -1239,10 +1243,10 @@ function renderLayoutPreview(hostEl, layoutName, bareLayout, layer) {
     if (!bareLayout || !bareLayout.keys) {
         throw new Error('renderLayoutPreview: bare layout with keys is required');
     }
-    const template = document.querySelector('#shawKeys .keyboard-body');
+    const template = document.querySelector(LIVE_KEYBOARD_BODY);
     if (!template) {
         throw new Error('renderLayoutPreview: keyboard template unavailable ' +
-            '(no #shawKeys .keyboard-body).');
+            `(no ${LIVE_KEYBOARD_BODY}).`);
     }
     const clone = template.cloneNode(true);
     for (const cls of clone.className.split(/\s+/)) {
@@ -1285,35 +1289,21 @@ function scalePreviewToWidth(hostEl, scaler, clone) {
     hostEl.style.height = (clone.offsetHeight * scale) + 'px';
 }
 
-// Highlight key when pressed
-// keyCode is optional - used to distinguish left/right shift
+// The live key for a press. keyCode is optional; it tells left from right shift.
+function findLiveKey(keyValue, keyCode) {
+    return (keyCode && document.querySelector(`${LIVE_KEYBOARD_BODY} .key[data-code="${keyCode}"]`))
+        || document.querySelector(`${LIVE_KEYBOARD_BODY} .key[data-key="${keyValue}"]`);
+}
+
 function highlightKey(keyValue, keyCode) {
-    let key;
-    if (keyCode) {
-        // Try to find by code first (for left/right shift distinction)
-        key = document.querySelector(`.key[data-code="${keyCode}"]`);
-    }
-    if (!key) {
-        // Fall back to data-key
-        key = document.querySelector(`.key[data-key="${keyValue}"]`);
-    }
+    const key = findLiveKey(keyValue, keyCode);
     if (key) {
         key.classList.add('active');
     }
 }
 
-// Remove highlight from key
-// keyCode is optional - used to distinguish left/right shift
 function unhighlightKey(keyValue, keyCode) {
-    let key;
-    if (keyCode) {
-        // Try to find by code first (for left/right shift distinction)
-        key = document.querySelector(`.key[data-code="${keyCode}"]`);
-    }
-    if (!key) {
-        // Fall back to data-key
-        key = document.querySelector(`.key[data-key="${keyValue}"]`);
-    }
+    const key = findLiveKey(keyValue, keyCode);
     if (key) {
         key.classList.remove('active');
     }
@@ -1339,7 +1329,7 @@ async function toggleShift() {
 // Handle key clicks to type characters
 // keyboardMap passed from main script
 function makeKeysClickable(keyboardMap) {
-    const keys = document.querySelectorAll('.key[data-key]');
+    const keys = document.querySelectorAll(`${LIVE_KEYBOARD_BODY} .key[data-key]`);
     const SLIDE_THRESHOLD = 15; // pixels to slide down before activating shift
 
     keys.forEach(key => {
@@ -2849,7 +2839,7 @@ function getArmedLigaturePreviews(typedText, ligatures) {
 // character is an armed component, replace its main legend with the result
 // glyph and flag it `.armed`. Keys not currently armed are reverted.
 function applyLigaturePreview(armed) {
-    document.querySelectorAll('.key[data-shavian]').forEach(key => {
+    document.querySelectorAll(`${LIVE_KEYBOARD_BODY} .key[data-shavian]`).forEach(key => {
         const baseChar = key.getAttribute('data-shavian');
         const result = armed.get(baseChar);
         if (result) {

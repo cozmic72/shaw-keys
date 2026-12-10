@@ -65,7 +65,7 @@ async function loadShawKeys(storedCustomLayouts = null) {
     addEventListener() {}, removeEventListener() {},
     querySelector(sel) {
       if (sel === '.keyboard-title') return titleEl;
-      if (sel === '.keyboard-body') return bodyEl;
+      if (sel === '#shawKeys .keyboard-body') return bodyEl;
       return null;
     },
     querySelectorAll: () => [],
