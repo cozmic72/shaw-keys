@@ -3324,10 +3324,6 @@ export const ShawKeys = {
     isEditableElement: isEditableElement,
     resetKeyboardState: resetKeyboardState,
 
-    // 'os' after the user's last letter came from their own OS Shavian keyboard,
-    // 'mapped' after it was Latin the layout remapped. Starts 'mapped'; a host
-    // restores the source it last saw with setInputSource. isShavianText is the
-    // test the library classifies letters by.
     getInputSource: getInputSource,
     setInputSource: setInputSource,
     isShavianText: isShavianText,
