@@ -214,7 +214,7 @@ by purpose, the entry points are:
 | Settings UI | `mountSettings`, `refreshMount`, `onLayoutsChanged` |
 | UI strings | `setScript`, `setUiStrings` |
 | State | `onStateChange`, `getState`, `setSuppressKeydownPredicate` |
-| Input routing | `setDestination`, `getDestinationInput`, `setFoldLigatures` |
+| Input routing | `setDestination`, `getDestinationInput`, `setFoldLigatures`, `getInputSource` |
 | Keystrokes | `enableInterception` |
 | Ligatures | `setLigaturePreviewActive`, `refreshLigaturePreview`, `getComponentToLigature`, `formLigatures` |
 
@@ -256,6 +256,18 @@ Precedence is override, then focus, then `#typingInput`. `setDestination` pins
 taps to one field regardless of focus and is the exception, not the normal path;
 `#typingInput` is a legacy default predating this mechanism, retained so
 shaw-type keeps working, and new hosts should not rely on it.
+
+### Typing on the user's own Shavian keyboard
+
+A user may type on an OS Shavian keyboard rather than Latin keys for the layout
+to remap. Both input routes tell the two apart by the letters: a typed Shavian
+letter means the OS keyboard, a typed Latin letter the layout binds means the
+layout. Punctuation and digits follow, remapped only while the layout is
+typing, so an OS keyboard's `-` stays a hyphen on a layout binding `-` to a
+letter. `getInputSource()` reports `'os'` or `'mapped'` (the initial value), for
+a host that records which layout a run was typed on. The rationale is in
+[`docs/decisions.md`](docs/decisions.md), "Punctuation follows the letters'
+keyboard".
 
 ### Built-in layouts
 
@@ -339,6 +351,7 @@ node tools/destination_routing_test.mjs
 node tools/settings_migration_test.mjs
 node tools/ligature_suppressor_test.mjs
 node tools/live_keyboard_scope_test.mjs
+node tools/input_source_test.mjs
 ```
 
 The wider suites that cover this code (`layout_editor_test.mjs` and its

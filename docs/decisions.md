@@ -385,3 +385,36 @@ Considered and rejected:
 [`custom-layouts.js`](../custom-layouts.js) `isValidKeyBinding`, `producibleChars`;
 [`keyboard_layout_jafl.json`](../keyboard_layout_jafl.json) keys `D`/`J`;
 `tools/ligature_suppressor_test.mjs`.
+
+## Punctuation follows the letters' keyboard
+
+PROPOSED — added 2026-12-10 (agent), to the owner's decided heuristic (shaw-type #49).
+
+A user typing on their own OS Shavian keyboard (iOS, macOS) sends Shavian letters, which the
+library leaves alone, and ASCII punctuation and digits, which it remapped through the active
+layout. On IGC `;` became `𐑕` and `-` became `𐑡`, so a hyphen could never be typed. Nothing in an
+`input` event says which keyboard produced it; the letters do.
+
+We will track an **input source**, `'mapped'` or `'os'`, and remap a non-letter only while it is
+`'mapped'`. A trusted `insertText` whose first code point is Shavian sets `'os'`; a trusted
+`insertText` that is a Latin letter the layout binds sets `'mapped'`. Untrusted events (Shaw Keys'
+own taps), paste and composition leave it alone. It starts `'mapped'`, which is the old behaviour.
+Both input routes, `translateInputEvent` and `enableInterception`, apply the rule, and
+`ShawKeys.getInputSource()` exposes it read-only.
+
+Consequences:
+
+- Punctuation typed before the first letter is remapped, because nothing has revealed the
+  keyboard yet.
+- The source is one module-level value, not per field: it describes the user's keyboard.
+- It is never persisted, so every page load starts `'mapped'` again.
+- A Latin letter the layout leaves unbound changes nothing.
+- A Latin letter is always remapped whatever the source, so switching back to QWERTY needs no
+  signal beyond typing.
+
+Considered and rejected: a user setting for "I type on my own keyboard" (the letters already say
+so, and a stale setting silently breaks the layout); guessing from `navigator` or the platform
+(says nothing about which keyboard is active).
+
+→ [`shaw-keys.js`](../shaw-keys.js) `noteInputSource`, `remappedBinding`, `getInputSource`;
+`tools/input_source_test.mjs`.

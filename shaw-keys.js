@@ -813,6 +813,48 @@ function dispatchInputEvent(input, type, data = null) {
     input.dispatchEvent(event);
 }
 
+const INPUT_SOURCE_MAPPED = 'mapped';
+const INPUT_SOURCE_OS = 'os';
+const LATIN_LETTER = /^[A-Za-z]$/;
+
+// Which keyboard the user types on: Latin for the layout to remap, or their own
+// OS Shavian keyboard. The letters tell us which, and punctuation follows them.
+let inputSource = INPUT_SOURCE_MAPPED;
+
+function getInputSource() {
+    return inputSource;
+}
+
+function isShavianText(text) {
+    const codePoint = text.codePointAt(0);
+    return codePoint >= 0x10450 && codePoint <= 0x1047F;
+}
+
+// Only the user's own keystrokes reveal their keyboard: Shaw Keys' taps are
+// untrusted, and paste and composition say nothing about it.
+function noteInputSource(e, keyboardMap) {
+    if (!e.isTrusted || e.isComposing || e.inputType !== 'insertText') {
+        return;
+    }
+    if (isShavianText(e.data)) {
+        inputSource = INPUT_SOURCE_OS;
+    } else if (LATIN_LETTER.test(e.data) && keyboardMap[e.data]) {
+        inputSource = INPUT_SOURCE_MAPPED;
+    }
+}
+
+// The binding a keystroke remaps to, or undefined when it passes through.
+function remappedBinding(typedText, keyboardMap) {
+    if (isShavianText(typedText)) {
+        return undefined;
+    }
+    const physicalKey = physicalKeyFor(typedText);
+    if (!LATIN_LETTER.test(physicalKey) && inputSource !== INPUT_SOURCE_MAPPED) {
+        return undefined;
+    }
+    return keyboardMap[physicalKey];
+}
+
 // Translate input event data from Latin to Shavian if needed
 // This is a decorator function that index.html can use
 // Returns: { eventData: string, browserInput: string }
@@ -824,16 +866,14 @@ function translateInputEvent(e, browserInput, currentLayout, useShawKeys, debugF
         const layout = KEYBOARD_MAPS[currentLayout];
         const keyboardMap = layout ? layout.keys : null;
         if (keyboardMap) {
-            // Check if the input data is a Latin character that needs translation
-            const codePoint = eventData.codePointAt(0);
-            const isShavian = codePoint >= 0x10450 && codePoint <= 0x1047F;
-            const physicalKey = physicalKeyFor(eventData);
+            noteInputSource(e, keyboardMap);
+            const binding = remappedBinding(eventData, keyboardMap);
 
-            if (!isShavian && keyboardMap[physicalKey]) {
-                // Input is Latin and has a mapping - translate it. A suppressor
-                // key arms the flag and hands back only its letter, so the host's
-                // buffer never sees "⁞"; a bare one hands back nothing at all.
-                const translatedChar = pressBinding(keyboardMap[physicalKey]);
+            if (binding) {
+                // A suppressor key arms the flag and hands back only its letter,
+                // so the host's buffer never sees "⁞"; a bare one hands back
+                // nothing at all.
+                const translatedChar = pressBinding(binding);
                 if (debugFn) {
                     debugFn('⌨️  Translating: "' + eventData + '" → "' + translatedChar + '" [' +
                            eventData.split('').map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ') +
@@ -3071,8 +3111,7 @@ function enableKeystrokeInterception(inputElement, options = {}) {
         }
 
         const keyboardMap = layout.keys;
-        const codePoint = e.data.codePointAt(0);
-        const isShavian = codePoint >= 0x10450 && codePoint <= 0x1047F;
+        noteInputSource(e, keyboardMap);
         const physicalKey = physicalKeyFor(e.data);
 
         // An unbound key must still insert itself — that is how punctuation a
@@ -3080,10 +3119,10 @@ function enableKeystrokeInterception(inputElement, options = {}) {
         // has to be the key PRESSED. Leaving it to the browser inserts what the
         // OS delivered, which for a substituted quote is U+2019 from a press of
         // '. Only a folded key can differ, so only it is written here.
-        const boundGlyph = keyboardMap[physicalKey];
+        const boundGlyph = remappedBinding(e.data, keyboardMap);
         const insertsItsOwnKey = !boundGlyph && physicalKey !== e.data;
 
-        if (!isShavian && (boundGlyph || insertsItsOwnKey)) {
+        if (boundGlyph || insertsItsOwnKey) {
             e.preventDefault();
 
             const translatedChar = boundGlyph ? pressBinding(boundGlyph) : physicalKey;
@@ -3270,6 +3309,10 @@ export const ShawKeys = {
     translateInputEvent: translateInputEvent,
     isEditableElement: isEditableElement,
     resetKeyboardState: resetKeyboardState,
+
+    // 'os' after the user's last letter came from their own OS Shavian keyboard,
+    // 'mapped' after it was Latin the layout remapped. Starts 'mapped'.
+    getInputSource: getInputSource,
 
     // Live ligature preview, driven by the host's input pipeline. The host
     // tells the keyboard whether its current layout forms ligatures
