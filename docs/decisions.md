@@ -409,6 +409,9 @@ Consequences:
 
 - Punctuation typed before the first letter is remapped, because nothing has revealed the
   keyboard yet, unless the host restored a source with `setInputSource`.
+- The mirror case: with `'os'` restored, a user who switches back to Latin keys finds digits and
+  punctuation pass through unremapped until their first bound Latin letter. On IGC `;` stays `;`
+  rather than `𐑕`, and `-` stays `-` rather than `𐑡`.
 - The source is one module-level value, not per field: it describes the user's keyboard.
 - The library never persists it; persistence is the host's choice, so a host that does not
   restore it starts every page load at `'mapped'`.
