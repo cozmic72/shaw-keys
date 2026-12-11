@@ -214,7 +214,7 @@ by purpose, the entry points are:
 | Settings UI | `mountSettings`, `refreshMount`, `onLayoutsChanged` |
 | UI strings | `setScript`, `setUiStrings` |
 | State | `onStateChange`, `getState`, `setSuppressKeydownPredicate` |
-| Input routing | `setDestination`, `getDestinationInput`, `setFoldLigatures`, `getInputSource` |
+| Input routing | `setDestination`, `getDestinationInput`, `setFoldLigatures`, `getInputSource`, `setInputSource`, `isShavianText` |
 | Keystrokes | `enableInterception` |
 | Ligatures | `setLigaturePreviewActive`, `refreshLigaturePreview`, `getComponentToLigature`, `formLigatures` |
 
@@ -260,12 +260,15 @@ shaw-type keeps working, and new hosts should not rely on it.
 ### Typing on the user's own Shavian keyboard
 
 A user may type on an OS Shavian keyboard rather than Latin keys for the layout
-to remap. Both input routes tell the two apart by the letters: a typed Shavian
-letter means the OS keyboard, a typed Latin letter the layout binds means the
-layout. Punctuation and digits follow, remapped only while the layout is
-typing, so an OS keyboard's `-` stays a hyphen on a layout binding `-` to a
-letter. `getInputSource()` reports `'os'` or `'mapped'` (the initial value), for
-a host that records which layout a run was typed on. The rationale is in
+to remap. Both input routes tell the two apart by the letters: a typed or
+composed Shavian letter means the OS keyboard, a typed Latin letter the layout
+binds means the layout. Punctuation and digits follow, remapped only while the
+layout is typing, so an OS keyboard's `-` stays a hyphen on a layout binding `-`
+to a letter. `getInputSource()` reports `'os'` or `'mapped'` (the initial
+value), for a host that records which layout a run was typed on. The library
+keeps no memory of it across page loads: a host that persists it restores it
+with `setInputSource()`, so punctuation before the first letter follows the
+keyboard too. `isShavianText()` is the letter test the library classifies by. The rationale is in
 [`docs/decisions.md`](docs/decisions.md), "Punctuation follows the letters'
 keyboard".
 

@@ -11,7 +11,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const IGC = JSON.parse(fs.readFileSync(path.join(ROOT, 'keyboard_layout_igc.json'), 'utf8'));
+const layoutKeys = (name) => JSON.parse(fs.readFileSync(path.join(ROOT, `keyboard_layout_${name}.json`), 'utf8'));
+const IGC = layoutKeys('igc');
+const JAFL = layoutKeys('jafl');
+const TWO_LAYER = layoutKeys('2layer');
 
 let passed = 0, failed = 0;
 async function check(name, fn) {
@@ -47,14 +50,16 @@ async function loadLibrary() {
     value: { platform: 'MacIntel', userAgent: 'node' }, configurable: true });
   const { ShawKeys } = await import(`../shaw-keys.js?t=${++loadCount}`);
   ShawKeys._internal.registerLayout('igc', IGC);
+  ShawKeys._internal.registerLayout('jafl', JAFL);
+  ShawKeys._internal.registerLayout('2layer', TWO_LAYER);
   return ShawKeys;
 }
 
 // One `input` event through the host-pipeline translator, as shaw-type's typing
 // field sees it: the browser has already appended `data` to the field.
-function typeVia(api, data, { trusted = true, inputType = 'insertText', isComposing = false } = {}) {
+function typeVia(api, data, { trusted = true, inputType = 'insertText', isComposing = false, layout = 'igc' } = {}) {
   const event = { data, inputType, isComposing, isTrusted: trusted, target: { selectionStart: data.length } };
-  return api.translateInputEvent(event, data, 'igc', true).eventData;
+  return api.translateInputEvent(event, data, layout, true).eventData;
 }
 
 await check('the source starts as "mapped", and IGC remaps ; and -', async () => {
@@ -94,12 +99,88 @@ await check('untrusted events (Shaw Keys taps) do not change the source', async 
   assertEq(api.getInputSource(), 'os', 'after an untrusted Latin letter');
 });
 
-await check('paste and composition do not change the source', async () => {
+await check('a paste does not change the source', async () => {
   const api = await loadLibrary();
   typeVia(api, PEEP, { inputType: 'insertFromPaste' });
-  typeVia(api, PEEP, { isComposing: true });
-  typeVia(api, PEEP, { inputType: 'insertCompositionText' });
   assertEq(api.getInputSource(), 'mapped', 'source');
+});
+
+await check('trusted Shavian composition (Android) switches the source to "os"', async () => {
+  for (const options of [{ inputType: 'insertCompositionText', isComposing: true }, { isComposing: true }]) {
+    const api = await loadLibrary();
+    typeVia(api, PEEP, options);
+    assertEq(api.getInputSource(), 'os', `source after ${JSON.stringify(options)}`);
+  }
+});
+
+await check('untrusted Shavian composition does not change the source', async () => {
+  const api = await loadLibrary();
+  typeVia(api, PEEP, { inputType: 'insertCompositionText', isComposing: true, trusted: false });
+  assertEq(api.getInputSource(), 'mapped', 'source');
+});
+
+await check('Latin composition does not change the source', async () => {
+  const api = await loadLibrary();
+  typeVia(api, PEEP);
+  typeVia(api, 'a', { inputType: 'insertCompositionText', isComposing: true });
+  typeVia(api, 'a', { isComposing: true });
+  assertEq(api.getInputSource(), 'os', 'source');
+});
+
+await check('a shifted Latin letter the layout binds switches to "mapped" and remaps', async () => {
+  const api = await loadLibrary();
+  typeVia(api, PEEP, { layout: 'jafl' });
+  assertEq(typeVia(api, 'A', { layout: 'jafl' }), JAFL.keys.A, 'A on jafl');
+  assertEq(api.getInputSource(), 'mapped', 'source');
+});
+
+await check('a shifted Latin letter the layout leaves unbound changes nothing', async () => {
+  const api = await loadLibrary();
+  typeVia(api, PEEP);
+  assert(!IGC.keys.A, 'IGC now binds A; pick another unbound capital');
+  assertEq(typeVia(api, 'A'), 'A', 'A on igc');
+  assertEq(api.getInputSource(), 'os', 'source');
+});
+
+await check('a Latin letter bound to punctuation still remaps under "os"', async () => {
+  for (const [layout, key, keys] of [['jafl', 'p', JAFL.keys], ['2layer', 'y', TWO_LAYER.keys]]) {
+    const api = await loadLibrary();
+    typeVia(api, PEEP, { layout });
+    assertEq(typeVia(api, key, { layout }), keys[key], `${key} on ${layout}`);
+    assertEq(api.getInputSource(), 'mapped', `source after ${key} on ${layout}`);
+  }
+});
+
+await check('space never changes the source, and stays a space', async () => {
+  const api = await loadLibrary();
+  assertEq(typeVia(api, ' '), ' ', 'space under "mapped"');
+  assertEq(api.getInputSource(), 'mapped', 'source');
+  typeVia(api, PEEP);
+  assertEq(typeVia(api, ' '), ' ', 'space under "os"');
+  assertEq(api.getInputSource(), 'os', 'source');
+});
+
+await check('setInputSource restores a saved source, so punctuation passes from the start', async () => {
+  const api = await loadLibrary();
+  api.setInputSource('os');
+  assertEq(typeVia(api, '-'), '-', '-');
+  api.setInputSource('mapped');
+  assertEq(typeVia(api, '-'), IGC.keys['-'], '- once restored to "mapped"');
+});
+
+await check('setInputSource refuses an unknown source', async () => {
+  const api = await loadLibrary();
+  let threw = false;
+  try { api.setInputSource('keyboard'); } catch (e) { threw = e.message.includes('keyboard'); }
+  assert(threw, 'accepted "keyboard"');
+  assertEq(api.getInputSource(), 'mapped', 'source');
+});
+
+await check('isShavianText tests the first code point', async () => {
+  const api = await loadLibrary();
+  assert(api.isShavianText(PEEP + 'a'), 'a Shavian letter');
+  assert(!api.isShavianText('a' + PEEP), 'a Latin letter');
+  assert(!api.isShavianText('·'), 'the namer dot');
 });
 
 // The library's own interception path must follow the same rule.
@@ -125,6 +206,15 @@ function pressInto(field, data) {
   field.value += data;
   field.setSelectionRange(field.value.length, field.value.length);
 }
+
+await check('enableInterception notes the source while the keyboard is hidden', async () => {
+  const api = await loadLibrary();
+  const field = fakeInput();
+  api.enableInterception(field, { layout: 'igc' });
+  globalThis.document.getElementById('shawKeys').style.display = 'none';
+  pressInto(field, PEEP);
+  assertEq(api.getInputSource(), 'os', 'source');
+});
 
 await check('enableInterception: after an OS-typed letter, - inserts itself', async () => {
   const api = await loadLibrary();

@@ -396,18 +396,22 @@ layout. On IGC `;` became `𐑕` and `-` became `𐑡`, so a hyphen could never 
 `input` event says which keyboard produced it; the letters do.
 
 We will track an **input source**, `'mapped'` or `'os'`, and remap a non-letter only while it is
-`'mapped'`. A trusted `insertText` whose first code point is Shavian sets `'os'`; a trusted
-`insertText` that is a Latin letter the layout binds sets `'mapped'`. Untrusted events (Shaw Keys'
-own taps), paste and composition leave it alone. It starts `'mapped'`, which is the old behaviour.
-Both input routes, `translateInputEvent` and `enableInterception`, apply the rule, and
-`ShawKeys.getInputSource()` exposes it read-only.
+`'mapped'`. A trusted `insertText` or composition whose first code point is Shavian sets `'os'`:
+Shavian composition text can only come from an OS Shavian keyboard (Android composes). A trusted,
+non-composing `insertText` that is a Latin letter the layout binds sets `'mapped'`. Untrusted
+events (Shaw Keys' own taps), paste and Latin composition leave it alone. It starts `'mapped'`,
+which is the old behaviour. Both input routes, `translateInputEvent` and `enableInterception`,
+apply the rule; interception notes the source even while the keyboard is hidden.
+`ShawKeys.getInputSource()` exposes it, and `setInputSource()` lets a host restore one it
+persisted.
 
 Consequences:
 
 - Punctuation typed before the first letter is remapped, because nothing has revealed the
-  keyboard yet.
+  keyboard yet, unless the host restored a source with `setInputSource`.
 - The source is one module-level value, not per field: it describes the user's keyboard.
-- It is never persisted, so every page load starts `'mapped'` again.
+- The library never persists it; persistence is the host's choice, so a host that does not
+  restore it starts every page load at `'mapped'`.
 - A Latin letter the layout leaves unbound changes nothing.
 - A Latin letter is always remapped whatever the source, so switching back to QWERTY needs no
   signal beyond typing.
@@ -416,5 +420,6 @@ Considered and rejected: a user setting for "I type on my own keyboard" (the let
 so, and a stale setting silently breaks the layout); guessing from `navigator` or the platform
 (says nothing about which keyboard is active).
 
-→ [`shaw-keys.js`](../shaw-keys.js) `noteInputSource`, `remappedBinding`, `getInputSource`;
+→ [`shaw-keys.js`](../shaw-keys.js) `noteInputSource`, `remappedBinding`, `getInputSource`,
+`setInputSource`;
 `tools/input_source_test.mjs`.
