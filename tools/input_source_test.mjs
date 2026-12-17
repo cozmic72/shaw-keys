@@ -136,9 +136,9 @@ await check('a shifted Latin letter the layout binds switches to "mapped" and re
 
 await check('a shifted Latin letter the layout leaves unbound changes nothing', async () => {
   const api = await loadLibrary();
-  typeVia(api, PEEP);
-  assert(!IGC.keys.A, 'IGC now binds A; pick another unbound capital');
-  assertEq(typeVia(api, 'A'), 'A', 'A on igc');
+  typeVia(api, PEEP, { layout: '2layer' });
+  assert(!TWO_LAYER.keys.Y, '2layer now binds Y; pick another unbound capital');
+  assertEq(typeVia(api, 'Y', { layout: '2layer' }), 'Y', 'Y on 2layer');
   assertEq(api.getInputSource(), 'os', 'source');
 });
 

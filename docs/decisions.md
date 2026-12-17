@@ -461,8 +461,8 @@ Consequences:
 - The download is no longer a drop-in for `tools/kbd_score/score_layout.py`.
 - A web export carries only the keys the web layout binds, so in the app every other key is
   blank. The owner accepted this on 2026-12-17: "Legacy (=existing) custom layouts will import
-  blank keys in iOS; that's fine." Refreshing the web's built-in layouts to the app's full
-  mappings, which the owner asked for, is separate work.
+  blank keys in iOS; that's fine." The built-in layouts are now the app's full mappings: see
+  "The built-in layouts are the app's full-size mappings".
 - The app builds before `layout-shavian-names` refuse a web export that carries a Shavian label.
 - Until the app's schema has the Shavian labels, a layout sent from the web to the app and back
   loses them.
@@ -472,3 +472,55 @@ Consequences:
 
 → [`shaw-keys.js`](../shaw-keys.js) `layoutFileOf`, `layoutOfAppFile`, `splitImportedLayout`;
 `shaw-type`'s `tools/layout_editor_test.mjs`.
+
+## The built-in layouts are the app's full-size mappings
+
+**We will generate the keys and ligatures of the five built-in layouts from the iOS/Mac app's
+full-size mappings, with the owner's exceptions applied, using `tools/import_app_layouts.mjs`** —
+SETTLED, the owner's rulings of 2026-12-17: "we should refresh our templates to be the full
+layouts from the iOS keyboard project - its about time we had more complete mappings for other
+clients of the js library"; on phone keys, "Keep browser substitutes"; on ligatures, "App's, minus
+2 hazards"; on Shaw QWERTY's hyphen, "Keep - on the - key".
+
+The app (`shaw-imperial`, `shaw-ios/Shaw Keys/Shaw Keys Core/Resources/<name>-mapping.json`)
+binds every face of a full-size keyboard, shift layer included; the web layouts bound the base
+layer and only part of the shift layer. The app's files also carry layers the web has no use for
+(geometry, dictionary, size overrides, Option faces, long-press alternatives) and mark a key that
+types nothing with a `" "` face. On phones the web hides the `` ` ``, `1` and `\` keys, so on
+Imperial and IGC the letters those keys hold (·, 𐑶, 𐑠) need a second home; the app's own
+compact-size overrides put them on `A`, `M` and `>`, while the web has them on the Shift faces of
+`"`, `}` and `>`.
+
+- Each built-in takes the app's `keys` and `ligatures` (`qwerty` from `shaw-qwerty-mapping.json`)
+  and keeps its own labels. `" "` faces stay unbound, and the space bar keeps its `" "` binding.
+- On `imperial` and `igc`, the Shift faces of `"`, `}` and `>` stay 𐑶, 𐑠 and ·.
+- `qwerty` keeps its five compound ligatures, 𐑼 𐑸 𐑹 𐑿 𐑽 from their usual parts; the app gives it
+  none.
+- `igc` leaves out the app's 𐑾 ← 𐑦𐑩.
+- `qwerty`'s `-` key types `-`, not the app's en dash; Shift+`-` keeps the app's em dash. This is
+  interim: the owner has asked the app to make its `-` key type a hyphen, and the script then
+  fails, asking for the exception to be removed.
+- The script reads the app's Resources folder and rewrites the five files; it is rerun when the
+  app changes. It fails when a ruling no longer matches the app: a replaced key unbound or
+  already bound as the ruling binds it, 𐑾 ← 𐑦𐑩 gone from IGC, or ligatures of the app's own on
+  Shaw QWERTY. The experimental `keyboard_layout_*.json` files are not touched.
+
+Consequences:
+
+- The web and the app agree on every face but the three substitutes and Shaw QWERTY's `-`, so a
+  built-in cloned into a custom layout exports to the app complete.
+- Spellings the web had and the app lacks go: 𐑻 ← 𐑦𐑮 and 𐑺 ← 𐑺𐑮 on Imperial and Shaw QWERTY,
+  and 𐑻 ← 𐑦𐑮, 𐑻 ← 𐑻𐑮 and 𐑺 ← 𐑺𐑮 on IGC. Typing 𐑦 then 𐑮 no longer forms 𐑻 there.
+- On Imperial and IGC every shifted digit and symbol is now bound. On a physical keyboard Shift+1
+  types 1 and `!` is on Shift+X; plain `/` types `?`, and `/` is on Shift+/. Prose players find
+  `!` and `?` in new places.
+- Prose hyphens stay typeable on every layout.
+- On Imperial and IGC the substitutes displace the app's `'` on Shift+`"`, so no key types an
+  apostrophe, and IGC's `''` → `"` ligature cannot form.
+- JAFL types ⛤ (U+26E4) as the second part of its extended-letter ligatures; neither site font
+  has a glyph for it, so it renders in a system fallback.
+- A face changed in this repository is overwritten by the next run: edit the app's mapping, or
+  the rulings in the script.
+
+→ [`tools/import_app_layouts.mjs`](../tools/import_app_layouts.mjs) `BUILT_INS`;
+`tools/import_app_layouts_test.mjs`.

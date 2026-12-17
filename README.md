@@ -280,6 +280,16 @@ its own name in the `displayName` / `shavianDisplayName` fields of its
 `keyboard_layout_*.json`, the same metadata shape a custom layout uses.
 `listBuiltInLayouts` is on `_internal`, not the supported surface.
 
+Their keys and ligatures are the full-size mappings of the iOS/Mac app in
+`shaw-imperial` (`<name>-mapping.json` under `shaw-ios/Shaw Keys/Shaw Keys
+Core/Resources/`), with the departures recorded in
+[`docs/decisions.md`](docs/decisions.md), "The built-in layouts are the app's
+full-size mappings". Edit the app's mappings, then rewrite the five files:
+
+```sh
+node tools/import_app_layouts.mjs "<shaw-imperial>/shaw-ios/Shaw Keys/Shaw Keys Core/Resources"
+```
+
 The other `keyboard_layout_*.json` files are experimental and not registered.
 They load if named explicitly but are not offered in the picker.
 
@@ -355,6 +365,7 @@ node tools/settings_migration_test.mjs
 node tools/ligature_suppressor_test.mjs
 node tools/live_keyboard_scope_test.mjs
 node tools/input_source_test.mjs
+node tools/import_app_layouts_test.mjs
 ```
 
 The wider suites that cover this code (`layout_editor_test.mjs` and its
