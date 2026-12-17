@@ -8,8 +8,8 @@ Architecture — the API surface, the asset-loading contract, the `localStorage`
 [`README.md`](../README.md). This file records only decisions whose rationale is worth preserving,
 and does not restate that document.
 
-**Every entry below is PROPOSED**: an agent distilled each from the code, the README and
-`shaw-type`'s history, and the owner has not ratified any of them as a decision-log entry.
+**An entry is PROPOSED unless it quotes the owner's ruling.** The PROPOSED ones an agent
+distilled from the code, the README and `shaw-type`'s history.
 
 ⚠ This repository's history begins at the extraction from `shaw-type` (`0f3b101`). The reasoning
 behind decisions taken before that is in `shaw-type`'s history, which a clone of this repository
@@ -426,3 +426,49 @@ so, and a stale setting silently breaks the layout); guessing from `navigator` o
 → [`shaw-keys.js`](../shaw-keys.js) `noteInputSource`, `remappedBinding`, `getInputSource`,
 `setInputSource`;
 `tools/input_source_test.mjs`.
+
+## Custom layouts are shared as the app's `.shawlayout` files, without its app-only layers
+
+**We will import the iOS/Mac app's `.shawlayout` files beside our own JSON, and download custom
+layouts as `.shawlayout`, format version 2 in full** — SETTLED, the owner's rulings of 2026-12-16
+and 2026-12-17: "just to support importing the custom format from the iOS/mac app. No
+embellishments needed for supporting alt layers"; "Save .shawlayout"; of the field names, "Make
+sure the two of you adapt the names that we were already using in shaw-keys js"; and "Full new
+format. And we should refresh our templates to be the full layouts from the iOS keyboard project -
+its about time we had more complete mappings for other clients of the js library."
+
+The app writes format version 2 (`CustomLayoutFile.swift` in `shaw-imperial`). Beside the web's
+labels, base, keys and ligatures it carries layers the browser has no use for: Option faces,
+slides, size overrides, mobile geometry and author. It names one base differently (`shaw-qwerty`
+for the web's `qwerty`), marks a key that types nothing with a `" "` face, never binds the space
+bar, and requires a base. It takes a v2 file's keys exactly as written; only an old-format web file
+is filled in from its template. At `a7e38f73` it rejects unknown fields, `shavianDisplayName` and
+`shavianDescription` among them. Its branch `layout-shavian-names` tolerates them but does not keep
+them: a field the app ignores is dropped when it saves the layout again. The owner has asked for
+the Shavian labels to join the app's schema under the web's names; that is pending in
+`shaw-imperial`.
+
+- A file with `formatVersion` is an app file; any other is read as before. A version other than 2
+  is refused.
+- Import picks out `displayName`, `description`, `shavianDisplayName`, `shavianDescription`,
+  `base`, `keys` and `ligatures`, and ignores every other field, so a later app field never
+  reaches storage. `" "` faces bind nothing, and the web's space-bar binding is added back.
+- Export writes the same fields, labels only when set, as `keyboard_layout_<slug>.shawlayout`.
+- The app's layers get no editor, rendering or storage here.
+
+Consequences:
+
+- The download is no longer a drop-in for `tools/kbd_score/score_layout.py`.
+- A web export carries only the keys the web layout binds, so in the app every other key is
+  blank. The owner accepted this on 2026-12-17: "Legacy (=existing) custom layouts will import
+  blank keys in iOS; that's fine." Refreshing the web's built-in layouts to the app's full
+  mappings, which the owner asked for, is separate work.
+- The app builds before `layout-shavian-names` refuse a web export that carries a Shavian label.
+- Until the app's schema has the Shavian labels, a layout sent from the web to the app and back
+  loses them.
+- A layout with no base cannot be exported; what to do about one is open.
+- A web space-bar binding other than a space is lost on export.
+- Layers set in the app are lost when its file is imported here.
+
+→ [`shaw-keys.js`](../shaw-keys.js) `layoutFileOf`, `layoutOfAppFile`, `splitImportedLayout`;
+`shaw-type`'s `tools/layout_editor_test.mjs`.

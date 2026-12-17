@@ -2432,20 +2432,57 @@ async function rosterNewFromClone(baseId, containerElement) {
     editorEntryFor(containerElement)(newId);
 }
 
-// Download a stored custom as keyboard_layout_<slug>.json: the bare layout with
-// its wrapper metadata alongside, so a re-import keeps every label. The filename
-// is minted from the LATIN name — identity stays Latin. Top-level "keys" stays
-// where it is, so the file remains a drop-in for tools/kbd_score/score_layout.py.
+// The iOS/Mac app's layout file format (its CustomLayoutFile.swift). Its fields
+// with no web counterpart (Option faces, slides, size overrides, mobile geometry,
+// author) are ignored on import and never written.
+const LAYOUT_FILE_FORMAT_VERSION = 2;
+const LAYOUT_FILE_EXTENSION = 'shawlayout';
+const APP_BASE_OF_WEB_BASE = { qwerty: 'shaw-qwerty' };
+const WEB_BASE_OF_APP_BASE = { 'shaw-qwerty': 'qwerty' };
+// The app's space bar always types a space, so its files never bind it.
+const SPACE_BAR = ' ';
+// A file's face for a key that types nothing.
+const BLANK_FACE = ' ';
+
+// A stored custom as the app writes a layout file.
+function layoutFileOf(record) {
+    const { base, keys, ligatures } = record.layout;
+    if (!base) {
+        throw new Error(`"${record.displayName}" names no base layout, which a .${LAYOUT_FILE_EXTENSION} file needs.`);
+    }
+    const file = {
+        formatVersion: LAYOUT_FILE_FORMAT_VERSION,
+        base: APP_BASE_OF_WEB_BASE[base] || base,
+        keys: Object.assign({}, keys),
+    };
+    delete file.keys[SPACE_BAR];
+    for (const field of CustomLayouts.LAYOUT_METADATA_FIELDS) {
+        if (record[field]) file[field] = record[field];
+    }
+    if (ligatures) file.ligatures = ligatures;
+    return file;
+}
+
+function layoutFileText(record) {
+    return JSON.stringify(layoutFileOf(record), null, 2);
+}
+
 function rosterDownload(id) {
     const CL = CustomLayouts;
     const record = CL.getCustomLayout(id);
     if (!record) return;
-    const exported = Object.assign(CL.layoutMetadata(record), record.layout);
-    const blob = new Blob([JSON.stringify(exported, null, 2)], { type: 'application/json' });
+    let text;
+    try {
+        text = layoutFileText(record);
+    } catch (e) {
+        window.alert('Could not export the layout: ' + e.message);
+        return;
+    }
+    const blob = new Blob([text], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `keyboard_layout_${CL.slugifyName(record.displayName)}.json`;
+    a.download = `keyboard_layout_${CL.slugifyName(record.displayName)}.${LAYOUT_FILE_EXTENSION}`;
     a.click();
     URL.revokeObjectURL(url);
 }
@@ -2480,29 +2517,51 @@ async function rosterDelete(id) {
     notifyLayoutsChanged({ activeChanged: wasActive, activeRemoved: wasActive });
 }
 
-// Split an imported layout JSON into its bare layout and its wrapper metadata.
-// Accepts what rosterDownload writes (a bare layout carrying the metadata
-// alongside), a wrapper record ({layout, ...metadata}), or a hand-authored bare
-// layout with none of it. `name` is deliberately NOT consulted — on a wrapper
-// record that field is the slug, not a display name. A genuinely nameless file
-// gets the "Imported layout" default (a product decision, not a masked error);
-// any absent label yields ''.
+function layoutOfAppFile(file) {
+    if (file.formatVersion !== LAYOUT_FILE_FORMAT_VERSION) {
+        throw new Error(`This is a version ${JSON.stringify(file.formatVersion)} .${LAYOUT_FILE_EXTENSION} file; ` +
+            `only version ${LAYOUT_FILE_FORMAT_VERSION} can be imported.`);
+    }
+    if (!file.keys || typeof file.keys !== 'object' || Array.isArray(file.keys)) {
+        throw new Error('Layout "keys" must be an object.');
+    }
+    const keys = {};
+    for (const [token, face] of Object.entries(file.keys)) {
+        if (face !== BLANK_FACE) keys[token] = face;
+    }
+    keys[SPACE_BAR] = SPACE_BAR;
+    const bare = { keys: keys };
+    if (file.base !== undefined) bare.base = WEB_BASE_OF_APP_BASE[file.base] || file.base;
+    if (file.ligatures !== undefined) bare.ligatures = file.ligatures;
+    return bare;
+}
+
+// Split an imported file into its bare layout and its wrapper metadata.
+// Accepts an app layout file (one with a formatVersion), what rosterDownload
+// wrote before it wrote those (a bare layout carrying the metadata alongside), a
+// wrapper record ({layout, ...metadata}), or a hand-authored bare layout with
+// none of it. `name` is deliberately NOT consulted — on a wrapper record that
+// field is the slug, not a display name. A genuinely nameless file gets the
+// "Imported layout" default (a product decision, not a masked error); any absent
+// label yields ''.
 function splitImportedLayout(parsed) {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
         throw new Error('Layout must be a JSON object.');
     }
     const CL = CustomLayouts;
-    const wrapped = !!parsed.layout && typeof parsed.layout === 'object';
-    const bare = wrapped ? parsed.layout : Object.assign({}, parsed);
-    // The metadata rides alongside `keys` in an exported file — strip it back off
-    // so it never enters the stored record's layout.
-    if (!wrapped) {
-        for (const field of CL.LAYOUT_METADATA_FIELDS) delete bare[field];
-    }
     const metadata = CL.layoutMetadata(parsed);
     for (const field of CL.LAYOUT_METADATA_FIELDS) metadata[field] = metadata[field].trim();
     if (!metadata.displayName) metadata.displayName = 'Imported layout';
-    return { bare: bare, metadata: metadata };
+    return { bare: 'formatVersion' in parsed ? layoutOfAppFile(parsed) : layoutOfWebFile(parsed), metadata: metadata };
+}
+
+function layoutOfWebFile(parsed) {
+    if (parsed.layout && typeof parsed.layout === 'object') return parsed.layout;
+    // The metadata rides alongside `keys` in an exported file — strip it back off
+    // so it never enters the stored record's layout.
+    const bare = Object.assign({}, parsed);
+    for (const field of CustomLayouts.LAYOUT_METADATA_FIELDS) delete bare[field];
+    return bare;
 }
 
 // Import a layout JSON as a new stored custom, then re-render via onLayoutsChanged.
@@ -3387,9 +3446,9 @@ export const ShawKeys = {
         // isBuiltInLayoutName to reject an unknown custom-layout `base`.
         structuralFamilyOf: structuralFamilyOf,
         isBuiltInLayoutName: isBuiltInLayoutName,
-        // Picker description resolution + the import splitter — exposed for tests.
         previewDescription: previewDescription,
         splitImportedLayout: splitImportedLayout,
+        layoutFileText: layoutFileText,
         // Seams for a consumer's test harness. KEYBOARD_MAPS and libraryScript
         // are module-scoped, so a test importing this file cannot reach them the
         // way it could when the library was a classic script sharing one scope.
